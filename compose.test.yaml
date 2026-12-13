@@ -1,0 +1,43 @@
+services:
+  migrate:
+    image: ais-test-app:local
+    environment:
+      SEED_DEMO: "1"
+    volumes:
+      - profiles:/run/remote-cas:ro
+  web:
+    image: ais-test-app:local
+    command: ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000"]
+    healthcheck:
+      test: ["CMD","python","-c","from urllib.request import urlopen; urlopen('http://localhost:8000/health',timeout=2).close()"]
+    ports: !override
+      - "127.0.0.1:${TEST_PORT:-18080}:8000"
+    environment:
+      SEED_DEMO: "1"
+      COOKIE_SECURE: "0"
+    volumes:
+      - profiles:/run/remote-cas:ro
+  agent:
+    image: ais-test-app:local
+    command: ["python", "-m", "app.remote_agent"]
+    volumes:
+      - issuer:/app/certdesk_data
+      - transport:/run/ca-tls:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  setup:
+    image: ais-test-app:local
+    profiles: [setup]
+    command: ["python", "/app/teststand.py"]
+    environment:
+      CA_COMMON_NAME: Тестовый удалённый УЦ
+    volumes:
+      - issuer:/app/certdesk_data
+      - transport:/run/ca-tls
+      - profiles:/run/remote-cas
+      - ./scripts/teststand.py:/app/teststand.py:ro
+volumes:
+  issuer:
+  profiles:
+  transport:

@@ -1,0 +1,7 @@
+services:
+  migrate:
+    volumes:
+      - ./remote-cas:/run/remote-cas:ro
+  web:
+    volumes:
+      - ./remote-cas:/run/remote-cas:ro

@@ -1,0 +1,11 @@
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO certdesk_web;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO certdesk_web;
+GRANT INSERT ON owners,users,sessions,key_material,key_registrations,request_headers,
+    issue_requests,renewal_requests,revocation_requests,request_events,certificate_revocations,
+    certificate_records,certificate_pems,audit,incidents,notices,recipients,request_event_reads,algorithms TO certdesk_web;
+GRANT UPDATE ON owners,users,key_material,key_registrations,request_headers,
+    recipients,algorithms TO certdesk_web;
+GRANT UPDATE(code,name,active) ON authorities TO certdesk_web;
+GRANT UPDATE(label) ON keys TO certdesk_web;
+GRANT UPDATE(valid_from) ON certificate_records TO certdesk_web;
+GRANT DELETE ON sessions TO certdesk_web;

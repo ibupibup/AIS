@@ -1,0 +1,37 @@
+DO $$
+DECLARE obj record;
+BEGIN
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='certdesk_web') THEN
+        CREATE ROLE certdesk_web LOGIN;
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='certdesk_migrate') THEN
+        CREATE ROLE certdesk_migrate NOLOGIN;
+    END IF;
+    EXECUTE format('GRANT certdesk_migrate TO %I', current_user);
+    GRANT USAGE,CREATE ON SCHEMA public TO certdesk_migrate;
+    REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+    FOR obj IN SELECT relname,relkind FROM pg_class
+        WHERE relnamespace='public'::regnamespace AND relowner=current_user::regrole
+        AND relkind IN ('r','v') AND relname=ANY(ARRAY[
+            'owners','users','sessions','authorities','algorithms','keys','requests','registry',
+            'certificates','request_events','certificate_events','audit','incidents','notices',
+            'recipients','schema_migrations','request_event_reads','installation_ca',
+            'key_material','key_registrations','request_headers','issue_requests',
+            'renewal_requests','revocation_requests','crl_generation','certificate_records',
+            'certificate_pems','certificate_revocations','certificate_lineage'])
+    LOOP
+        EXECUTE format('ALTER %s public.%I OWNER TO certdesk_migrate',
+            CASE WHEN obj.relkind='v' THEN 'VIEW' ELSE 'TABLE' END,obj.relname);
+    END LOOP;
+    IF EXISTS (SELECT FROM pg_class WHERE oid=to_regclass('certificate_history_id')
+               AND relowner=current_user::regrole) THEN
+        ALTER SEQUENCE certificate_history_id OWNER TO certdesk_migrate;
+    END IF;
+    FOR obj IN SELECT oid::regprocedure AS signature FROM pg_proc
+        WHERE pronamespace='public'::regnamespace AND proowner=current_user::regrole
+        AND proname IN ('notify_due','process_request','protect_audit','protect_issuer_binding',
+                        'stamp_audit','invalidate_crl')
+    LOOP
+        EXECUTE format('ALTER FUNCTION %s OWNER TO certdesk_migrate',obj.signature);
+    END LOOP;
+END $$;

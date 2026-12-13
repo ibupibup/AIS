@@ -1,0 +1,16 @@
+services:
+  agent:
+    build: .
+    command: ["python", "-m", "app.remote_agent"]
+    environment:
+      CA_COMMON_NAME: ${CA_COMMON_NAME:-Remote Issuing CA}
+    ports:
+      - "${CA_BIND_IP:?Set CA_BIND_IP}:8443:8443"
+    volumes:
+      - issuer:/app/certdesk_data
+      - ./ca-tls:/run/ca-tls:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  issuer:

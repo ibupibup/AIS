@@ -1,0 +1,66 @@
+services:
+  db:
+    image: ${IMAGE_PREFIX:-docker.io/library}/postgres:17
+    command: ["postgres","-c","listen_addresses=","-c","hba_file=/etc/certdesk-hba","-c","ident_file=/etc/certdesk-ident"]
+    environment:
+      POSTGRES_DB: certdesk
+      POSTGRES_USER: certdesk
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?Заполните PG_PASSWORD в .env}
+      TZ: UTC
+    volumes:
+      - data:/var/lib/postgresql/data
+      - socket:/var/run/postgresql
+      - ./pg_hba.conf:/etc/certdesk-hba:ro
+      - ./pg_ident.conf:/etc/certdesk-ident:ro
+    healthcheck:
+      test: ["CMD","pg_isready","-U","certdesk","-d","certdesk"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  migrate:
+    build: &app_build
+      context: .
+      args:
+        IMAGE_PREFIX: ${IMAGE_PREFIX:-docker.io/library}
+    environment:
+      PGHOST: /var/run/postgresql
+      PGDATABASE: certdesk
+      PGUSER: certdesk
+      PGPASSWORD: ${PG_PASSWORD:?Заполните PG_PASSWORD в .env}
+      SEED_DEMO: ${SEED_DEMO:-0}
+      INITIAL_SYSTEM_PASSWORD: ${INITIAL_SYSTEM_PASSWORD:-}
+      INITIAL_SECURITY_PASSWORD: ${INITIAL_SECURITY_PASSWORD:-}
+      TZ: UTC
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - socket:/var/run/postgresql:ro
+      - certdesk_data:/app/certdesk_data
+    command: ["python","-m","app.bootstrap"]
+  web:
+    build: *app_build
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGHOST: /var/run/postgresql
+      PGDATABASE: certdesk
+      PGUSER: certdesk_web
+      COOKIE_SECURE: "1"
+    volumes:
+      - socket:/var/run/postgresql:ro
+      - certdesk_data:/app/certdesk_data:ro
+      - ./web-tls:/run/web-tls:ro
+    command: ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--ssl-certfile","/run/web-tls/server.pem","--ssl-keyfile","/run/web-tls/server.key"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD","python","-c","import ssl; from urllib.request import urlopen; urlopen('https://localhost:8000/health', context=ssl.create_default_context(cafile='/run/web-tls/trust.pem'), timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+volumes:
+  socket:
+  data:
+  certdesk_data:
